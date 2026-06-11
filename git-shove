@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+current_branch=$(git symbolic-ref --short HEAD)
+
+# Determine remote: argument > tracking remote > error
+if [[ $# -ge 1 ]]; then
+    remote="$1"
+else
+    remote=$(git config "branch.${current_branch}.remote" 2>/dev/null || true)
+    if [[ -z "$remote" ]]; then
+        echo "Error: no remote specified and branch '${current_branch}' does not track a remote." >&2
+        exit 1
+    fi
+fi
+
+# Force push
+git push --force "$remote" "${current_branch}:${current_branch}"
+
+# Switch to main and delete the branch
+git checkout main
+git branch -D "$current_branch"
+
+echo "Shoved ${current_branch} to ${remote} and deleted local branch."

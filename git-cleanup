@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+git branch --merged | grep -v '\*' | xargs git branch -d
+
+# Delete branches whose _flat version is fully merged
+merged=$(git branch --merged | sed 's/^[* ]*//')
+for branch in $(git branch | sed 's/^[* ]*//'); do
+    if echo "$merged" | grep -qx "${branch}_flat"; then
+        git branch -d "$branch"
+    fi
+done

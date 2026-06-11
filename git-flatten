@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+current_branch=$(git symbolic-ref --short HEAD)
+flat_branch="${current_branch}_flat"
+
+# Determine remote: argument > tracking remote > error
+if [[ $# -ge 1 ]]; then
+    remote="$1"
+else
+    remote=$(git config "branch.${current_branch}.remote" 2>/dev/null || true)
+    if [[ -z "$remote" ]]; then
+        echo "Error: no remote specified and branch '${current_branch}' does not track a remote." >&2
+        exit 1
+    fi
+fi
+
+# Create or reset the flat branch to match current branch
+git branch -f "$flat_branch" "$current_branch"
+
+# Find merge base between current branch and main
+merge_base=$(git merge-base "$current_branch" main)
+
+# Get the first commit message after the merge base (oldest commit on this branch)
+first_commit=$(git log --reverse --format='%H' "${merge_base}..${current_branch}" | head -n1)
+
+if [[ -z "$first_commit" ]]; then
+    echo "Error: no commits found between main and ${current_branch}." >&2
+    exit 1
+fi
+
+first_message=$(git log -1 --format='%B' "$first_commit")
+
+# Create squashed commit on the flat branch using a detached HEAD workflow
+tree=$(git rev-parse "${current_branch}^{tree}")
+squashed_commit=$(git commit-tree "$tree" -p "$merge_base" -m "$first_message")
+git branch -f "$flat_branch" "$squashed_commit"
+
+# Force push the flat branch
+git push --force "$remote" "${flat_branch}:${flat_branch}"
+
+# Delete the flat branch locally
+git branch -D "$flat_branch"
+
+echo "Flattened ${current_branch} -> ${flat_branch} and pushed to ${remote}."
